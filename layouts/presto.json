@@ -213,12 +213,12 @@
     6,
     18
   ],
-  "toast": "my-toast",
+  "toast": "presto-toast",
   "floating": [
     {
       "id": "notices",
       "content": {
-        "mod": "my-toast"
+        "mod": "presto-toast"
       },
       "edge": "top",
       "align": "center"
@@ -286,7 +286,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "sheet-tabs-panels"
+            "mod": "presto-tabs"
           }
         },
         {

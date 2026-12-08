@@ -7,8 +7,8 @@ Herdr app 的 `presto` 布局，加上这个布局里"我们自己的"三个 mod
 ```
 layouts/presto.json          窗口结构、面板、pane 外观、选项（pane_gaps 等）
 mods/presto-changes/         fork of Better Changes 2.7.0（Changes 面板 + diff 页）
-mods/sheet-tabs-panels/      fork of 官方 sheet-tabs 0.1.20：多了 PRs 按钮和面板开关
-mods/my-toast/               置顶居中的通知列表（布局里登记为 toast，并浮在顶部）
+mods/presto-tabs/            fork of 官方 sheet-tabs 0.1.20：多了 PRs 按钮和面板开关
+mods/presto-toast/           置顶居中的通知列表（布局里登记为 toast，并浮在顶部）
 patches/                     对第三方 mod 的最小改动，由 install.sh 自动打
 keys.fragment.json           这个布局需要的键位片段（手动并进 keys.json）
 install.sh                   push / pull / verify
@@ -42,8 +42,8 @@ install.sh                   push / pull / verify
 | `better-files` | 第三方 | 1.7.0 | 右栏 Files（被 patches 改过） |
 | `branch-pr` | 第三方 | 2.6.0 | 右栏 PRs（被 patches 改过） |
 | `presto-changes` | **本仓库** fork | Better Changes 2.7.0 | 右栏 Changes + diff 页 |
-| `sheet-tabs-panels` | **本仓库** fork | sheet-tabs 0.1.20 | 标签栏 + 面板按钮 |
-| `my-toast` | **本仓库** | — | 通知 |
+| `presto-tabs` | **本仓库** fork | sheet-tabs 0.1.20 | 标签栏 + 面板按钮 |
+| `presto-toast` | **本仓库** | — | 通知 |
 
 间接依赖：`better-config` 0.4.0（better-* 的设置弹窗）、`better-search` 0.1.0（搜索弹窗）、
 `menu` / `new-menu` / `machine-add` / `picker`（官方，被 better-sidebar 和键位调用）。
@@ -92,16 +92,16 @@ Herdr 自己只覆盖「和官方同名、且被改动过」的文件（改成 `
 （`p.mod === …`、`loadSettings(...)`、`panelCommands(...)`）和 2 个第三方 mod 的 5 处引用，
 就是上面 `patches/` 的由来。
 
-什么时候才需要再改名：Herdr 官方若发布了同名 mod（`presto-changes` / `my-toast` /
-`sheet-tabs-panels`），启动时它们会变成 `<name>-edited` 并退回官方版——那时改名即可。
+什么时候才需要再改名：Herdr 官方若发布了同名 mod（`presto-changes` / `presto-tabs` /
+`presto-toast`），启动时它们会变成 `<name>-edited` 并退回官方版——那时改名即可。
 
 ## 维护须知
 
 - `presto-changes` 的上游基线是 Better Changes 2.7.0。合并上游更新：
   解到别处 → `diff -ru ~/.config/herdr-app/mods/presto-changes <新版本>` → 手动挑。
   **不要**把上游直接拷进 `mods/presto-changes/`。
-- `sheet-tabs-panels` 是官方 `sheet-tabs` 0.1.20 的冻结 fork。看差异：
-  `diff -u ~/.config/herdr-app/mods/sheet-tabs/main.js mods/sheet-tabs-panels/main.js`
+- `presto-tabs` 是官方 `sheet-tabs` 0.1.20 的冻结 fork。看差异：
+  `diff -u ~/.config/herdr-app/mods/sheet-tabs/main.js mods/presto-tabs/main.js`
   （目前只差 PRs 面板按钮、面板开关按钮、宽度计算、图标路径）。
 - 面板宽度、当前显示哪个面板、侧栏宽度这些"点击状态"存在
   `~/.config/herdr-app/layouts/.state/presto.json`，不在本仓库，也不该手改。

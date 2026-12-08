@@ -2,13 +2,13 @@
 # Copy this repo's layout and mods into the running Herdr app, or back out of it.
 #   ./install.sh            repo -> app  (~/.config/herdr-app), then apply patches/
 #   ./install.sh pull       app  -> repo, layout only (mods change here, not there)
-#   ./install.sh pull <mod> app  -> repo, one owned mod (my-toast, presto-changes, sheet-tabs-panels)
+#   ./install.sh pull <mod> app  -> repo, one owned mod (presto-changes, presto-tabs, presto-toast)
 #   ./install.sh verify     checks the owned mods and that patches/ are applied
 set -eu
 
 APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
-OWNED="my-toast presto-changes sheet-tabs-panels"
+OWNED="presto-changes presto-tabs presto-toast"
 SKIP="--exclude gpui-kit.d.ts --exclude jsconfig.json --exclude node_modules"
 
 push_mods() { for m in $OWNED; do rsync -a $SKIP "$SRC/mods/$m/" "$APP/mods/$m/"; done; }
