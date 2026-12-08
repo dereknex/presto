@@ -1,0 +1,118 @@
+--- a/mods/better-files/actions/outside.js
++++ b/mods/better-files/actions/outside.js
+@@ -11,6 +11,14 @@
+   revealError,
+ } from "../files/shell.js";
+ 
++// The Changes mod this machine has: the presto-changes fork, else Better Changes.
++// shortcut: fixed list, add a name here when another Changes mod is installed.
++export async function changesMod() {
++  for (const id of ["presto-changes", "better-changes"])
++    if (await readTextFile(`${appHome()}/mods/${id}/mod.json`).catch(() => null)) return id;
++  return null;
++}
++
+ const FOUND = "better-files.editors";
+ const ERROR = "better-files.error";
+ const FILE_MANAGER = "better-files.file-manager";
+@@ -59,13 +67,11 @@
+     setShared(FILE_MANAGER, fileManagerOf(setting));
+   },
+ 
+-  // Show diff is only offered where Better Changes can answer it.
++  // Show diff is only offered where a Changes mod can answer it; the shared value is its
++  // name, so showDiff opens the mod that is actually installed.
+   findBetterChanges(cx) {
+     cx.spawn(async (cx) => {
+-      const manifest = await readTextFile(`${appHome()}/mods/better-changes/mod.json`).catch(
+-        () => null,
+-      );
+-      setShared("better-files.has-changes", Boolean(manifest));
++      setShared("better-files.has-changes", await changesMod());
+       cx.notify();
+     });
+   },
+--- a/mods/better-files/actions/open.js
++++ b/mods/better-files/actions/open.js
+@@ -129,9 +129,10 @@
+       scope: target.staged ? "staged" : "unstaged",
+       at: Date.now(),
+     };
++    const mod = shared("better-files.has-changes") || "better-changes";
+     const entries = shared("better-changes.diff-tabs") ?? {};
+     const ids = new Set((space.tabs ?? []).map((t) => t.id));
+-    const tab = panes().find((p) => p.mod === "better-changes" && ids.has(p.tab))?.tab;
++    const tab = panes().find((p) => p.mod === mod && ids.has(p.tab))?.tab;
+     const name = baseName(target.path);
+     setShared("better-changes.selection", selection);
+     setShared("better-changes.diff-tabs", {
+@@ -145,7 +146,7 @@
+       run("tab.new", {
+         space: space.id,
+         name,
+-        mod: "better-changes",
++        mod,
+         props: { mode: "diff", space: space.id, source, selection },
+       });
+     cx?.notify();
+--- a/mods/better-files/views/viewer.js
++++ b/mods/better-files/views/viewer.js
+@@ -227,7 +227,7 @@
+   headerShowsTitle() {
+     const find = (node) =>
+       node?.content?.pane?.header?.content?.mod ?? (node?.children ?? []).map(find).find(Boolean);
+-    return find(layout()) === "better-changes";
++    return ["better-changes", "presto-changes"].includes(find(layout()));
+   },
+ 
+   // The file as rows, the way Better Changes draws a diff. Herdr's editor can't mark a line,
+--- a/mods/branch-pr/main.js
++++ b/mods/branch-pr/main.js
+@@ -108,11 +108,13 @@
+     this.tab = DEFAULT_SETTINGS.list.default.tab;
+     this.state = DEFAULT_SETTINGS.list.default.state;
+     this.applySettings(cx);
+-    // shortcut: checked once, so installing Better Changes takes effect after the next reload.
+-    this.hasBetterChanges = false;
+-    readTextFile(`${appHome()}/mods/better-changes/mod.json`)
+-      .then((raw) => (this.hasBetterChanges = raw !== null))
+-      .catch(() => {});
++    // The Changes mod this machine has: the presto-changes fork, else Better Changes; its
++    // name, or null. shortcut: checked once, so installing one takes effect after the next reload.
++    this.changesMod = null;
++    for (const id of ["presto-changes", "better-changes"])
++      readTextFile(`${appHome()}/mods/${id}/mod.json`)
++        .then((raw) => raw !== null && (this.changesMod ??= id))
++        .catch(() => {});
+     this.search = InputState.new({ placeholder: "Search · #482, text, author:login" });
+     this.search.on("change", (_e, cx) => {
+       if (!this.restoringSearch) this.searchChanged(cx);
+--- a/mods/branch-pr/views/files.js
++++ b/mods/branch-pr/views/files.js
+@@ -143,7 +143,7 @@
+     const pr = this.pr;
+     this.openFilePath = file.filename;
+     const space = spaces().find((s) => s.active);
+-    if (!this.hasBetterChanges || !space || !this.sp?.folder) {
++    if (!this.changesMod || !space || !this.sp?.folder) {
+       // shortcut: opens the PR's Files page, not the file's anchor (a SHA-256 of its path).
+       cx.open_url(`${pr.url}/files`);
+       return cx.notify();
+@@ -163,7 +163,7 @@
+       at: Date.now(),
+     };
+     const ids = new Set((space.tabs ?? []).map((t) => t.id));
+-    const tab = panes().find((p) => p.mod === "better-changes" && ids.has(p.tab))?.tab;
++    const tab = panes().find((p) => p.mod === this.changesMod && ids.has(p.tab))?.tab;
+     const entries = shared("better-changes.diff-tabs") ?? {};
+     const old = entries[space.id];
+     const name = file.filename.split("/").pop();
+@@ -179,7 +179,7 @@
+       run("tab.new", {
+         space: space.id,
+         name,
+-        mod: "better-changes",
++        mod: this.changesMod,
+         props: { mode: "diff", space: space.id, source, selection },
+       });
+     }

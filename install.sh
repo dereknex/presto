@@ -1,20 +1,50 @@
 #!/bin/sh
 # Copy this repo's layout and mods into the running Herdr app, or back out of it.
-#   ./install.sh          repo -> app  (~/.config/herdr-app)
-#   ./install.sh pull     app  -> repo (use after editing the layout in the app)
+#   ./install.sh            repo -> app  (~/.config/herdr-app), then apply patches/
+#   ./install.sh pull       app  -> repo, layout only (mods change here, not there)
+#   ./install.sh pull <mod> app  -> repo, one owned mod (my-toast, presto-changes, sheet-tabs-panels)
+#   ./install.sh verify     checks the owned mods and that patches/ are applied
 set -eu
 
 APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
-EXCLUDES="--exclude gpui-kit.d.ts --exclude jsconfig.json --exclude node_modules"
+OWNED="my-toast presto-changes sheet-tabs-panels"
+SKIP="--exclude gpui-kit.d.ts --exclude jsconfig.json --exclude node_modules"
 
-copy() { # $1 = from, $2 = to
-  rsync -a $EXCLUDES "$1/layouts/" "$2/layouts/"
-  rsync -a $EXCLUDES "$1/mods/"    "$2/mods/"
+push_mods() { for m in $OWNED; do rsync -a $SKIP "$SRC/mods/$m/" "$APP/mods/$m/"; done; }
+pull_mods() { for m in ${1:-$OWNED}; do rsync -a $SKIP "$APP/mods/$m/" "$SRC/mods/$m/"; done; }
+pull_layout() { rsync -a "$APP/layouts/presto.json" "$SRC/layouts/"; }
+
+apply_patches() {
+  for p in "$SRC"/patches/*.patch; do
+    [ -e "$p" ] || continue
+    if patch -p1 -R --dry-run -s -d "$APP" < "$p" 2>/dev/null; then
+      echo "already applied: $(basename "$p")"
+    elif patch -p1 -s -d "$APP" < "$p"; then
+      echo "applied: $(basename "$p")"
+    else
+      echo "FAILED to apply $(basename "$p") - an upstream copy changed those files; re-apply by hand" >&2
+      exit 1
+    fi
+  done
 }
 
 case "${1:-push}" in
-  push) copy "$SRC" "$APP"; echo "installed into $APP (Herdr reloads mods by itself)" ;;
-  pull) copy "$APP" "$SRC"; echo "copied $APP back into $SRC" ;;
-  *)    echo "usage: $0 [push|pull]" >&2; exit 2 ;;
+  push)
+    rsync -a "$SRC/layouts/" "$APP/layouts/"
+    push_mods
+    apply_patches
+    echo "installed into $APP (Herdr reloads mods by itself)" ;;
+  pull)
+    pull_layout
+    if [ -n "${2:-}" ]; then pull_mods "$2"; fi
+    echo "copied back into $SRC" ;;
+  verify)
+    for m in $OWNED; do herdr-app check "$SRC/mods/$m"; done
+    for p in "$SRC"/patches/*.patch; do
+      [ -e "$p" ] || continue
+      if patch -p1 -R --dry-run -s -d "$APP" < "$p"; then echo "applied: $(basename "$p")"
+      else echo "NOT applied, run ./install.sh: $(basename "$p")"; exit 1; fi
+    done ;;
+  *) echo "usage: $0 [push|pull [mod]|verify]" >&2; exit 2 ;;
 esac

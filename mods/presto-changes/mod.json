@@ -1,0 +1,14 @@
+{
+  "$schema": "./mod.schema.json",
+  "version": "2.7.0",
+  "place": "none",
+  "size": 368,
+  "title": "Presto Changes",
+  "overlay": {
+    "kind": "popup",
+    "width": 1,
+    "height": 1,
+    "frame": "none"
+  },
+  "note": "Fork of Better Changes 2.7.0; the repo owns it. shared(\"better-changes.*\") keys keep their old names on purpose."
+}
