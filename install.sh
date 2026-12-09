@@ -2,8 +2,9 @@
 # Copy this repo's layout and mods into the running Herdr app, or back out of it.
 #   ./install.sh            repo -> app  (~/.config/herdr-app), then apply patches/
 #   ./install.sh pull       app  -> repo, layout only (mods change here, not there)
-#   ./install.sh pull <mod> app  -> repo, one owned mod (presto-changes, presto-tabs, presto-toast)
+#   ./install.sh pull <mod> app  -> repo, one owned mod (presto-changes, presto-pr, presto-tabs, presto-toast)
 #   ./install.sh verify     checks the owned mods and that patches/ are applied
+#   ./install.sh test       runs the repository's tests (node --test, no packages)
 set -eu
 
 APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
@@ -51,5 +52,7 @@ case "${1:-push}" in
       if is_applied "$p"; then echo "applied: $(basename "$p")"
       else echo "NOT applied, run ./install.sh: $(basename "$p")"; exit 1; fi
     done ;;
-  *) echo "usage: $0 [push|pull [mod]|verify]" >&2; exit 2 ;;
+  test)
+    cd "$SRC" && node --test tests/*.test.cjs ;;
+  *) echo "usage: $0 [push|pull [mod]|verify|test]" >&2; exit 2 ;;
 esac
