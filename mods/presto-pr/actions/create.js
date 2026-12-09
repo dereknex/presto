@@ -3,7 +3,7 @@
 // A form of its own, like the worktree form: it lives under the branch's list.
 import { exec } from "herdr";
 import { InputState, TextareaState } from "gpui-base";
-import { generate, writer } from "../github/write.js";
+import { generate, writer, writers } from "../github/write.js";
 import { gh } from "../github/gh.js";
 import { issueNumbers, openIssues, withCloses } from "../github/issues.js";
 
@@ -18,10 +18,18 @@ export const createMethods = {
     return this.branchPRs.filter((p) => p.state === "OPEN");
   },
 
-  // Which program writes the title and body. Saved for this panel, and the Changes
-  // mod's own choice is the default, since the app keeps one localStorage for mods.
+  // Which program writes the title and body: this panel's last choice, else
+  // mod.json's settings.write.writer, else the first of the list it offers.
   prWriter() {
-    return writer(this.writerId ?? localStorage.getItem("presto-pr.writer") ?? localStorage.getItem("writer"));
+    return writer(
+      this.writerId ?? localStorage.getItem("presto-pr.writer") ?? this.settings?.write?.writer,
+      this.settings?.write?.writers,
+    );
+  },
+
+  // The programs the form offers, in the order settings.write.writers names them.
+  prWriterChoices() {
+    return writers(this.settings?.write?.writers);
   },
 
   setWriter(id, cx) {
@@ -149,7 +157,7 @@ export const createMethods = {
         const issues = numbers.length ? await openIssues(form.repo, numbers) : [];
         const written = await generate(
           { base: form.base, branch: form.branch, commits: told, stat, diff, issues },
-          who.id,
+          who,
         );
         if (this.prForm !== form) return;
         form.note = null;

@@ -18,6 +18,7 @@ import { View } from "gpui-kit";
 import { InputState, TextareaState } from "gpui-base";
 import { spaces, panes, nextCommand, layout, readTextFile, appHome, shared } from "herdr";
 import { loadSettings, duration } from "./settings.js";
+import { isWriter } from "./github/write.js";
 import { followFileIcons } from "./file-icons.js";
 import { savedMethods } from "./state/saved.js";
 import { discoveryMethods } from "./github/discovery.js";
@@ -51,6 +52,12 @@ const DEFAULT_SETTINGS = {
   worktrees: { root: "~/.herdr/worktrees", open_with: "terminal" },
   logs: { keep_last: "60KB" },
   tools: { github: "gh" },
+  // Who writes a pull request's title and body: settings.write.writer picks from
+  // settings.write.writers, each an id from github/write.js's WRITERS or "<tool>:<model>".
+  write: {
+    writer: "claude:haiku",
+    writers: ["claude:haiku", "pi:minimax-m3.1-flash", "claude:sonnet", "codex:gpt-6-luna"],
+  },
 };
 
 // Each space's last terminal folder and branch.
@@ -149,6 +156,11 @@ class PullRequests extends View {
   applySettings(cx) {
     cx.spawn(async (cx) => {
       const { settings, problems } = await loadSettings("presto-pr", DEFAULT_SETTINGS);
+      if (!isWriter(settings.write.writer))
+        problems.push(`write.writer "${settings.write.writer}" is not a writer`);
+      // A value of the wrong shape lands here whole, since an array replaces one.
+      for (const id of [].concat(settings.write.writers ?? []))
+        if (!isWriter(id)) problems.push(`write.writers: "${id}" is not a writer`);
       this.settings = settings;
       this.settingsProblems = problems;
       // Only while nothing has been chosen yet, by a saved view or a click.

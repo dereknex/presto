@@ -9,8 +9,9 @@
 
 import { exec, home } from "herdr";
 
-// Who can write, and with which model. The first is the default. A model's name is the
-// program's own. Small, quick models are enough for this, and the answer comes in seconds.
+// Who can write, and with which model: the list the mod ships with, used when
+// settings.write.writers names none. A model's name is the program's own. Small, quick
+// models are enough for this, and the answer comes in seconds.
 export const WRITERS = [
   // Claude Haiku answers in about 5 seconds here; \`pi -p\` takes 20-30 seconds whatever the model.
   { id: "claude:haiku", tool: "claude", model: "haiku", label: "Claude · Haiku" },
@@ -18,7 +19,23 @@ export const WRITERS = [
   { id: "claude:sonnet", tool: "claude", model: "sonnet", label: "Claude · Sonnet" },
   { id: "codex:gpt-6-luna", tool: "codex", model: "gpt-6-luna", label: "Codex · GPT-6 Luna" },
 ];
-export const writer = (id) => WRITERS.find((w) => w.id === id) ?? WRITERS[0];
+// An id from WRITERS, or "<tool>:<model>" for any model that tool has, such as
+// `claude:opus`. A value naming no tool this mod runs is no writer at all.
+const parseWriter = (id) => {
+  const known = WRITERS.find((w) => w.id === id);
+  if (known) return known;
+  const match = /^(claude|pi|codex):(.+)$/.exec(String(id ?? "").trim());
+  return match && { id: match[0], tool: match[1], model: match[2], label: `${match[1]} · ${match[2]}` };
+};
+export const writer = (id, ids) => writers(ids).find((w) => w.id === id) ?? writers(ids)[0];
+// Whether a setting names a writer this mod can run, so a typo is reported, not ignored.
+export const isWriter = (id) => Boolean(parseWriter(id));
+// The programs the menu offers: the ids a setting names, in its order. One that cannot be
+// read is skipped; with none left, the list the mod ships with is the list.
+export const writers = (ids) => {
+  const named = Array.isArray(ids) ? ids.map(parseWriter).filter(Boolean) : [];
+  return named.length ? named : WRITERS;
+};
 
 // How much of a diff is sent (characters): a bigger one costs seconds of prompt
 // reading for little of what a message needs, and the whole prompt is one argument
@@ -137,8 +154,8 @@ export async function write(who, text) {
 
 // The staged change, how the repository words its commits, and the answer. `git` is the
 // mod's runner (args, root, on). Resolves with the message; throws with what went wrong.
-export async function generate({ git, branch, writerId }) {
-  const who = writer(writerId);
+export async function generate({ git, branch, writerId, writerIds }) {
+  const who = writer(writerId, writerIds);
   const [stat, diff, log] = await Promise.all([
     git(["diff", ...FLAGS, "--stat=100", "--cached"]),
     git(["diff", ...FLAGS, "--cached"]),

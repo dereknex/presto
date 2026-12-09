@@ -11,7 +11,7 @@ import {
   readLog,
   readCommitFiles,
 } from "./reads.js";
-import { generate, writer } from "./write.js";
+import { generate } from "./write.js";
 
 // Reads must not take optional index locks or start fsmonitor helpers.
 const READ_ONLY = [
@@ -479,7 +479,7 @@ export const gitMethods = {
     const revision = this.messageRevision;
     const draft = this.message;
     this.writing = true;
-    this.note = `Writing the message with ${writer(this.writerId ?? this.settings.write?.writer).label}…`;
+    this.note = `Writing the message with ${this.messageWriter().label}…`;
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -487,6 +487,7 @@ export const gitMethods = {
           git: (args) => this.git(args, root, on),
           branch: this.branch,
           writerId: this.writerId ?? this.settings.write?.writer,
+          writerIds: this.settings.write?.writers,
         });
         if (this.isCurrent(context)) {
           this.note = null;

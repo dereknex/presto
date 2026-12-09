@@ -4,7 +4,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, shared, setShared } from "herdr";
 import { fileTree, timeAgo } from "../git/model.js";
 import { branchPage } from "./branches.js";
-import { writer, WRITERS } from "../git/write.js";
+import { writer, writers } from "../git/write.js";
 import {
   TEXT,
   SIZE,
@@ -401,10 +401,20 @@ export const sidebarMethods = {
     cx.notify();
   },
 
+  // The programs the menu offers, in the order settings.write.writers names them.
+  messageWriters() {
+    return writers(this.settings.write?.writers);
+  },
+
+  // The one a write uses: the last choice, else the setting, else the list's first.
+  messageWriter() {
+    return writer(this.writerId ?? this.settings.write?.writer, this.settings.write?.writers);
+  },
+
   // Asks the chosen program for a message, from the staged diff and this repository's
   // earlier commits. git-panel's writer, ported. The glyph is the program's own.
   renderWriteButton() {
-    const who = writer(this.writerId ?? this.settings.write?.writer);
+    const who = this.messageWriter();
     return IconButton({
       id: "write-message",
       icon: who.tool,
@@ -438,11 +448,11 @@ export const sidebarMethods = {
         }),
       );
     }
-    const mine = writer(this.writerId ?? this.settings.write?.writer);
+    const mine = this.messageWriter();
     options.push(
       MenuDivider(),
       MenuLabel("Message writer"),
-      ...WRITERS.map((who) =>
+      ...this.messageWriters().map((who) =>
         MenuOption({
           id: `writer-${who.id}`,
           icon: who.tool,

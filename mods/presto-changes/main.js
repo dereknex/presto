@@ -11,6 +11,7 @@ import { View } from "gpui-kit";
 import { TextareaState } from "gpui-base";
 import { props, shared, setShared, nextCommand, layout, run, notify, closeOverlay, checking } from "herdr";
 import { loadSettings, duration } from "./settings.js";
+import { isWriter } from "./git/write.js";
 import { followFileIcons } from "./file-icons.js";
 import { panelCommands } from "./panel.js";
 import { gitMethods } from "./git/repository.js";
@@ -26,8 +27,12 @@ const DEFAULT_SETTINGS = {
   limits: { files: 1000, diff_lines: 1500, line_length: 4000, commits_per_page: 50 },
   default: { view: "tree", diff: "inline" },
   panel: { toggle: false },
-  // Who writes a commit message: an id from git/write.js's WRITERS.
-  write: { writer: "claude:haiku" },
+  // Who writes a commit message: settings.write.writer picks from
+  // settings.write.writers, each an id from git/write.js's WRITERS or "<tool>:<model>".
+  write: {
+    writer: "claude:haiku",
+    writers: ["claude:haiku", "pi:minimax-m3.1-flash", "claude:sonnet", "codex:gpt-6-luna"],
+  },
 };
 
 function savedCollapsed() {
@@ -149,6 +154,11 @@ class BetterChanges extends View {
   applySettings(cx) {
     cx.spawn(async (cx) => {
       const { settings, problems } = await loadSettings("presto-changes", DEFAULT_SETTINGS);
+      if (!isWriter(settings.write.writer))
+        problems.push(`write.writer "${settings.write.writer}" is not a writer`);
+      // A value of the wrong shape lands here whole, since an array replaces one.
+      for (const id of [].concat(settings.write.writers ?? []))
+        if (!isWriter(id)) problems.push(`write.writers: "${id}" is not a writer`);
       for (const problem of problems) console.warn(`presto-changes mod.json settings: ${problem}`);
       // A limit of zero would empty the panel, so it falls back like a bad value.
       for (const key of Object.keys(settings.limits))

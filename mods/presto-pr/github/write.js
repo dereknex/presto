@@ -8,17 +8,31 @@
 import { exec, home } from "herdr";
 import { answer } from "./answer.js";
 
-// Who can write. The first is the default. A model's name is the program's own.
+// Who can write: the list the mod ships with, used when settings.write.writers names none.
+// A model's name is the program's own.
 export const WRITERS = [
   { id: "claude:haiku", tool: "claude", model: "haiku", label: "Claude · Haiku" },
   { id: "pi:minimax-m3.1-flash", tool: "pi", model: "minimax-code/MiniMax-M3.1-Flash", label: "Pi · MiniMax M3.1 Flash" },
   { id: "claude:sonnet", tool: "claude", model: "sonnet", label: "Claude · Sonnet" },
   { id: "codex:gpt-6-luna", tool: "codex", model: "gpt-6-luna", label: "Codex · GPT-6 Luna" },
 ];
-// The writer this panel last used, then the Changes mod's choice (the app keeps one
-// localStorage for mods), then the first, which answers quickest.
-export const writer = (id) =>
-  WRITERS.find((w) => w.id === id) ?? WRITERS[0];
+// An id from WRITERS, or "<tool>:<model>" for any model that tool has, such as
+// `claude:opus`. A value naming no tool this mod runs is no writer at all.
+const parseWriter = (id) => {
+  const known = WRITERS.find((w) => w.id === id);
+  if (known) return known;
+  const match = /^(claude|pi|codex):(.+)$/.exec(String(id ?? "").trim());
+  return match && { id: match[0], tool: match[1], model: match[2], label: `${match[1]} · ${match[2]}` };
+};
+export const writer = (id, ids) => writers(ids).find((w) => w.id === id) ?? writers(ids)[0];
+// Whether a setting names a writer this mod can run, so a typo is reported, not ignored.
+export const isWriter = (id) => Boolean(parseWriter(id));
+// The programs the menu offers: the ids a setting names, in its order. One that cannot be
+// read is skipped; with none left, the list the mod ships with is the list.
+export const writers = (ids) => {
+  const named = Array.isArray(ids) ? ids.map(parseWriter).filter(Boolean) : [];
+  return named.length ? named : WRITERS;
+};
 
 // How much of a diff and of the commits is sent (characters): one argument of the
 // program, which the system limits.
@@ -104,9 +118,9 @@ export async function write(who, text) {
   }
 }
 
-// The branch's commits and change, and the answer. Throws with what went wrong.
-export async function generate(asked, writerId) {
-  const who = writer(writerId);
+// The branch's commits and change, and the answer from `who`, a writer. Throws with what
+// went wrong.
+export async function generate(asked, who) {
   const got = await write(who, prompt(asked));
   if (got.error) throw Error(got.error);
   return got.text;

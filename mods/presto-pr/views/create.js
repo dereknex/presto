@@ -4,7 +4,6 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme } from "herdr";
 import { TEXT, Button, IconButton, TextBox, TextButton, TextField } from "./ui.js";
-import { WRITERS } from "../github/write.js";
 
 export const createViewMethods = {
   createPRBlock() {
@@ -74,7 +73,7 @@ export const createViewMethods = {
               accessibilityLabel: "The program that writes the title and body",
               anchor: "top_right",
               width: 220,
-              choices: WRITERS.map((w) => ({ id: w.id, label: w.label })),
+              choices: this.prWriterChoices().map((w) => ({ id: w.id, label: w.label })),
               value: who.id,
               onChoose: (id, cx) => this.setWriter(id, cx),
             }),

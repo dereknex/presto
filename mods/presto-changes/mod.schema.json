@@ -167,6 +167,32 @@
               "default": false
             }
           }
+        },
+        "write": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "writers": {
+              "title": "Writers offered",
+              "description": "The programs the Message writer menu offers, in this order: an id such as claude:haiku, or <tool>:<model> such as claude:opus. Empty offers the four the mod ships with.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [
+                "claude:haiku",
+                "pi:minimax-m3.1-flash",
+                "claude:sonnet",
+                "codex:gpt-6-luna"
+              ]
+            },
+            "writer": {
+              "title": "Message writer",
+              "description": "Who writes a commit message: claude:haiku, claude:sonnet, pi:minimax-m3.1-flash, codex:gpt-6-luna, or any other <tool>:<model> that tool has, such as claude:opus. One the list above leaves out falls back to its first. A choice made in the menu still wins.",
+              "type": "string",
+              "default": "claude:haiku"
+            }
+          }
         }
       }
     }
