@@ -3,7 +3,6 @@
     "cmd-shift-b": "layout.toggle:panel",
     "cmd-shift-e": "better-files.focus",
     "cmd-alt-,": "mod.open:better-config",
-    "cmd-alt-p": "mod.open:better-search",
     "cmd-shift-f": "mod.open:redline",
     "ctrl-shift-f": "mod.open:redline"
   },

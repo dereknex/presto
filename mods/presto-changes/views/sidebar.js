@@ -3,6 +3,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, shared, setShared } from "herdr";
 import { fileTree, timeAgo } from "../git/model.js";
+import { branchPage } from "./branches.js";
 import { writer, WRITERS } from "../git/write.js";
 import {
   TEXT,
@@ -151,20 +152,47 @@ export const sidebarMethods = {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .child(Icon("branch", 13))
       .child(div().min_w(0).truncate().child(current));
-    const names =
-      this.branch && this.branches.includes(this.branch)
-        ? [this.branch, ...this.branches.filter((name) => name !== this.branch)]
-        : this.branches;
-    const branches = names.length
-      ? names.map((name) =>
-          MenuOption({
-            id: `branch-${name}`,
-            icon: "branch",
-            label: name,
-            selected: name === this.branch,
-            onClick: (cx) => this.switchBranch(name, cx),
-          }),
-        )
+    // One page of the branches, with a row each side of it: `branchStart` is where the
+    // page begins, and starts over each time the menu opens.
+    const page = branchPage(this.branches, this.branch, this.branchStart);
+    const branches = this.branches.length
+      ? [
+          ...(page.before > 0
+            ? [
+                MenuOption({
+                  id: "branch-previous",
+                  icon: "chevron-left",
+                  label: `${page.before} earlier…`,
+                  onClick: (cx) => {
+                    this.branchStart = page.previous;
+                    cx.notify();
+                  },
+                }),
+              ]
+            : []),
+          ...page.visible.map((name) =>
+            MenuOption({
+              id: `branch-${name}`,
+              icon: "branch",
+              label: name,
+              selected: name === this.branch,
+              onClick: (cx) => this.switchBranch(name, cx),
+            }),
+          ),
+          ...(page.after > 0
+            ? [
+                MenuOption({
+                  id: "branch-next",
+                  icon: "chevron-down",
+                  label: `${page.after} more…`,
+                  onClick: (cx) => {
+                    this.branchStart = page.next;
+                    cx.notify();
+                  },
+                }),
+              ]
+            : []),
+        ]
       : [
           Message(
             this.branchesError ??
@@ -175,12 +203,17 @@ export const sidebarMethods = {
     return Menu({
       id: "branch",
       width: 240,
-      maxHeight: 320,
+      // Pull, Push, the label, a page of 6 branches and a row each side: at most
+      // 10 rows, 366px. The cap leaves room for all of it, so nothing is cut off.
+      maxHeight: 420,
       open: this.branchMenuOpen,
       focus: this.branchMenuFocus,
       onOpenChange: (open, cx) => {
         this.branchMenuOpen = open;
-        if (open) this.loadBranches(cx);
+        if (open) {
+          this.branchStart = 0;
+          this.loadBranches(cx);
+        }
         cx.notify();
       },
       trigger,
@@ -198,7 +231,7 @@ export const sidebarMethods = {
           onClick: (cx) => this.transfer("push", cx),
         }),
         MenuDivider(),
-        MenuLabel("Switch branch"),
+        MenuLabel(page.range ? `Switch branch · ${page.range}` : "Switch branch"),
         ...branches,
       ],
     });

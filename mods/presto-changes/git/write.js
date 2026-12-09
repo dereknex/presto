@@ -20,9 +20,10 @@ export const WRITERS = [
 ];
 export const writer = (id) => WRITERS.find((w) => w.id === id) ?? WRITERS[0];
 
-// How much of a diff is sent (characters). The whole prompt is one argument of the
-// program, which the system limits.
-const DIFF_MOST = 60000;
+// How much of a diff is sent (characters): a bigger one costs seconds of prompt
+// reading for little of what a message needs, and the whole prompt is one argument
+// of the program, which the system limits.
+const DIFF_MOST = 20000;
 // Earlier commits shown as the style to follow, and how much of each one's body.
 const EARLIER = 12, BODY_MOST = 500;
 const TIMEOUT = 180000;

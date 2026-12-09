@@ -1,0 +1,8 @@
+{
+  "$schema": "./mod.schema.json",
+  "version": "2.6.0",
+  "place": "none",
+  "title": "Presto PR",
+  "cloned_from": { "name": "branch-pr", "version": "2.6.0" },
+  "note": "Fork of Branch PR 2.6.0. GitHub is read and written through gh here (github/api.js), not through the compiled bin/herdr-pr. branch.<name>.herdr-pr and shared(\"branch-pr.open\") keep their names on purpose."
+}

@@ -380,7 +380,7 @@
                           "id": "pull-requests",
                           "type": "block",
                           "content": {
-                            "mod": "branch-pr"
+                            "mod": "presto-pr"
                           }
                         }
                       ]
