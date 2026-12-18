@@ -152,6 +152,11 @@ export const sidebarMethods = {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .child(Icon("branch", 13))
       .child(div().min_w(0).truncate().child(current));
+    const behind = this.behind ?? 0;
+    const syncParts = [
+      behind ? `${behind} to pull` : null,
+      unpushed ? `${unpushed} to push` : null,
+    ].filter(Boolean);
     // One page of the branches, with a row each side of it: `branchStart` is where the
     // page begins, and starts over each time the menu opens.
     const page = branchPage(this.branches, this.branch, this.branchStart);
@@ -203,8 +208,8 @@ export const sidebarMethods = {
     return Menu({
       id: "branch",
       width: 240,
-      // Pull, Push, the label, a page of 6 branches and a row each side: at most
-      // 10 rows, 366px. The cap leaves room for all of it, so nothing is cut off.
+      // Sync, Pull, Push, the label, a page of 6 branches and a row each side: at most
+      // 12 rows. The cap leaves room for all of it, so nothing is cut off.
       maxHeight: 420,
       open: this.branchMenuOpen,
       focus: this.branchMenuFocus,
@@ -218,6 +223,12 @@ export const sidebarMethods = {
       },
       trigger,
       children: [
+        MenuOption({
+          id: "remote-sync",
+          icon: "sync",
+          label: syncParts.length ? `Sync · ${syncParts.join(", ")}` : "Sync",
+          onClick: (cx) => this.transfer("sync", cx),
+        }),
         MenuOption({
           id: "remote-pull",
           icon: "pull",
@@ -317,7 +328,64 @@ export const sidebarMethods = {
     const limit = this.settings.limits.files;
     if (this.total > limit)
       list.child(Message(`Showing the first ${limit.toLocaleString()} changed files.`));
-    return v_flex().id("changes").flex_1().min_h(0).child(list).child(this.renderCommitBox());
+    return v_flex()
+      .id("changes")
+      .flex_1()
+      .min_h(0)
+      .when(Boolean(this.confirmDiscard), (el) => el.child(this.renderDiscardConfirm()))
+      .child(list)
+      .child(this.renderCommitBox());
+  },
+
+  renderDiscardConfirm() {
+    const t = theme();
+    const ask = this.confirmDiscard;
+    const file = ask.path != null ? this.allFiles?.find((f) => f.path === ask.path) : null;
+    const deletes = Boolean(
+      ask.path != null
+        ? file?.fresh
+        : this.allFiles?.some((f) => f.fresh && f.unstaged && !f.conflict),
+    );
+    const what = ask.path ? `Discard changes to ${ask.path}?` : "Discard all unstaged changes?";
+    const note = deletes
+      ? ask.path
+        ? " This deletes the untracked file."
+        : " Untracked files are deleted."
+      : "";
+    return v_flex()
+      .id("discard-confirm")
+      .flex_none()
+      .p(10)
+      .gap(8)
+      .border_b(1)
+      .border_color(t.border)
+      .child(
+        div()
+          .text_size(TEXT.small)
+          .text_color(t.ansi1)
+          .whitespace_normal()
+          .child(`${what}${note} This cannot be undone.`),
+      )
+      .child(
+        h_flex()
+          .gap(6)
+          .justify_end()
+          .child(
+            TextButton({
+              id: "discard-cancel",
+              label: "Cancel",
+              onClick: (cx) => this.cancelDiscard(cx),
+            }),
+          )
+          .child(
+            TextButton({
+              id: "discard-confirm",
+              icon: "discard",
+              label: "Discard",
+              onClick: (cx) => this.discard(cx),
+            }),
+          ),
+      );
   },
 
   renderCommitBox() {
@@ -481,8 +549,28 @@ export const sidebarMethods = {
     if (!files.length) return;
     const collapsed = this.collapsed.has(scope);
     const bulk = {
-      unstaged: { action: "stage", icon: "plus", label: "Stage all" },
-      staged: { action: "unstage", icon: "minus", label: "Unstage all" },
+      unstaged: [
+        {
+          id: "stage-all",
+          icon: "plus",
+          label: "Stage all",
+          onClick: (cx) => this.indexAction("stage", null, cx),
+        },
+        {
+          id: "discard-all",
+          icon: "discard",
+          label: "Discard all",
+          onClick: (cx) => this.askDiscard(null, cx),
+        },
+      ],
+      staged: [
+        {
+          id: "unstage-all",
+          icon: "minus",
+          label: "Unstage all",
+          onClick: (cx) => this.indexAction("unstage", null, cx),
+        },
+      ],
     }[scope];
     list.child(
       GroupHeader({
@@ -495,12 +583,7 @@ export const sidebarMethods = {
         divided: this.groupsDrawn++ > 0,
         action:
           bulk &&
-          TextButton({
-            id: `${bulk.action}-all`,
-            icon: bulk.icon,
-            label: bulk.label,
-            onClick: (cx) => this.indexAction(bulk.action, null, cx),
-          }),
+          h_flex().gap(2).children(bulk.map((item) => TextButton({ ...item }))),
         onClick: (cx) => this.toggleGroup(scope, cx),
       }),
     );
@@ -586,21 +669,44 @@ export const sidebarMethods = {
               .child(parts.join("/")),
           ),
       );
-    if (file.conflict)
-      row.child(
-        div().flex_none().text_size(TEXT.caption).text_color(t.ansi1).child(file.conflictKind),
-      );
-    else row.child(DiffStat(stats)).child(StatusLetter(status));
-    if (scope === "unstaged")
-      row.child(
-        IconButton({
-          id: `stage-${file.path}`,
-          icon: "plus",
-          label: "Stage",
-          small: true,
-          onClick: (cx) => this.indexAction("stage", file.path, cx),
-        }),
-      );
+    if (file.conflict) {
+      row
+        .child(
+          div().flex_none().text_size(TEXT.caption).text_color(t.ansi1).child(file.conflictKind),
+        )
+        .child(
+          IconButton({
+            id: `resolve-${file.path}`,
+            icon: "check",
+            label: "Mark resolved",
+            small: true,
+            onClick: (cx) => this.resolveConflict(file.path, "resolved", cx),
+          }),
+        );
+    } else {
+      row.child(DiffStat(stats)).child(StatusLetter(status));
+      if (scope === "unstaged") {
+        row
+          .child(
+            IconButton({
+              id: `discard-${file.path}`,
+              icon: "discard",
+              label: "Discard changes",
+              small: true,
+              onClick: (cx) => this.askDiscard(file.path, cx),
+            }),
+          )
+          .child(
+            IconButton({
+              id: `stage-${file.path}`,
+              icon: "plus",
+              label: "Stage",
+              small: true,
+              onClick: (cx) => this.indexAction("stage", file.path, cx),
+            }),
+          );
+      }
+    }
     if (scope === "staged")
       row.child(
         IconButton({

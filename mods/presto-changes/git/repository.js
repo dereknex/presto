@@ -12,6 +12,7 @@ import {
   readCommitFiles,
 } from "./reads.js";
 import { generate } from "./write.js";
+import { discardCommands, conflictCommands } from "./model.js";
 
 // Reads must not take optional index locks or start fsmonitor helpers.
 const READ_ONLY = [
@@ -107,6 +108,7 @@ export const gitMethods = {
     this.closed = new Set();
     this.diffToken++;
     this.selection = null;
+    this.confirmDiscard = null;
     this.error = null;
     this.note = null;
     this.stopWatching();
@@ -251,11 +253,14 @@ export const gitMethods = {
 
   // ── Pull and push ─────────────────────────────────────────────────────────
 
-  // Git's own pull and push, with the person's config. A success is a toast,
-  // a failure stays in `note` where it can be read.
+  // Git's own pull and push, with the person's config; sync runs pull then push and
+  // stops before pushing when pull fails. A success is a toast, a failure stays in
+  // `note` where it can be read.
   transfer(action, cx) {
     if (!this.root || this.busy || this.contextKey() !== this.context) return;
     const { root, on, context } = this;
+    const steps = action === "sync" ? ["pull", "push"] : [action];
+    const label = action === "sync" ? "Sync" : action === "pull" ? "Pull" : "Push";
     this.branchMenuOpen = false;
     this.busy = true;
     this.operation = action;
@@ -263,20 +268,20 @@ export const gitMethods = {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const result = await this.git([action], root, on);
-        if (result.code !== 0) throw Error((result.stderr || result.stdout).trim());
-        const said = result.stdout.split("\n").map((l) => l.trim()).filter(Boolean).pop();
-        notify({
-          title: action === "pull" ? "Pulled" : "Pushed",
-          body: said,
-          level: "success",
-        });
+        let said = "";
+        for (const step of steps) {
+          const result = await this.git([step], root, on);
+          if (result.code !== 0)
+            throw Error(`${step}: ${(result.stderr || result.stdout).trim()}`);
+          said = result.stdout.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? said;
+        }
+        notify({ title: `${label}ed`, body: said, level: "success" });
         this.reload = Date.now();
         setShared("better-changes.reload", { root, on: on ?? null, at: this.reload });
       } catch (error) {
         if (this.isCurrent(context)) {
           // The note holds the whole message; the toast is seen from either tab.
-          const title = action === "pull" ? "Pull failed" : "Push failed";
+          const title = `${label} failed`;
           this.note = `${title}: ${error.message}`;
           notify({ title, body: error.message, level: "error" });
         }
@@ -325,11 +330,11 @@ export const gitMethods = {
     return commands;
   },
 
-  indexAction(action, path, cx) {
-    if (!this.root || this.busy || this.contextKey() !== this.context) return;
-    const commands = path ? [this.indexArgs(action, path)] : this.bulkIndexCommands(action);
-    const root = this.root;
-    const on = this.on;
+  // Runs Git commands in order, then reloads every copy. A failure stays in `note`.
+  runGitCommands(commands, failure, cx, after) {
+    if (!this.root || this.busy || this.contextKey() !== this.context || !commands.length)
+      return;
+    const { root, on, context } = this;
     this.busy = true;
     this.note = null;
     cx.notify();
@@ -341,13 +346,63 @@ export const gitMethods = {
         }
         this.reload = Date.now();
         setShared("better-changes.reload", { root, on: on ?? null, at: this.reload });
+        if (after && this.isCurrent(context)) after();
       } catch (error) {
-        this.note = `${action === "stage" ? "Stage" : "Unstage"} failed: ${error.message}`;
+        if (this.isCurrent(context)) this.note = `${failure}: ${error.message}`;
       } finally {
         this.busy = false;
         this.refresh(cx);
         cx.notify();
       }
+    });
+  },
+
+  indexAction(action, path, cx) {
+    if (!this.root || this.busy || this.contextKey() !== this.context) return;
+    const commands = path ? [this.indexArgs(action, path)] : this.bulkIndexCommands(action);
+    this.runGitCommands(
+      commands,
+      `${action === "stage" ? "Stage" : "Unstage"} failed`,
+      cx,
+    );
+  },
+
+  // ── Discard and conflicts ─────────────────────────────────────────────────
+
+  // Discarding loses work, so the first click only asks; `discard` does it.
+  askDiscard(path, cx) {
+    if (!this.root || this.busy || this.contextKey() !== this.context) return;
+    this.confirmDiscard = { path: path ?? null };
+    cx.notify();
+  },
+
+  cancelDiscard(cx) {
+    this.confirmDiscard = null;
+    cx.notify();
+  },
+
+  discard(cx) {
+    const ask = this.confirmDiscard;
+    if (!ask || !this.root || this.busy || this.contextKey() !== this.context) return;
+    const commands = discardCommands(this.allFiles ?? [], ask.path, BULK_PATHS);
+    this.confirmDiscard = null;
+    if (!commands.length) {
+      cx.notify();
+      return;
+    }
+    this.runGitCommands(commands, "Discard failed", cx);
+  },
+
+  resolveConflict(path, choice, cx) {
+    if (!this.root || this.busy || this.contextKey() !== this.context) return;
+    const file = this.allFiles?.find((f) => f.path === path && f.conflict);
+    if (!file) return;
+    const commands = conflictCommands(file, choice);
+    this.runGitCommands(commands, "Resolve failed", cx, () => {
+      // The file is staged now, so the open diff and sidebar follow it there.
+      const selection = shared("better-changes.selection");
+      if (selection?.context === this.context && selection.path === path && selection.scope === "conflict")
+        setShared("better-changes.selection", { ...selection, scope: "staged", at: Date.now() });
     });
   },
 

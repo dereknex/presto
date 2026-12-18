@@ -202,6 +202,10 @@ export const diffMethods = {
   },
 
   loadDiff(cx) {
+    // A conflict resolved elsewhere moved to the index; follow it there.
+    const found = this.diffFile();
+    if (this.scope === "conflict" && found && !found.conflict)
+      this.scope = found.staged ? "staged" : "unstaged";
     this.shownFull = this.fullFile();
     const { path, context, root, on, scope } = this;
     const file = this.diffFile();
@@ -340,6 +344,7 @@ export const diffMethods = {
     const root = Panel({ id: "presto-changes-diff", framed: false });
     const split = this.diffLayout === "split";
     if (!this.layoutUsesOurHeader()) root.child(this.renderFileRow());
+    if (this.diffFile()?.conflict) root.child(this.renderConflictActions());
     if (this.error || this.note) root.child(Message(this.error || this.note, true));
     if (this.diffLoading && !this.rows.length) root.child(Message("Loading diff…"));
     if (split) root.child(this.renderColumnTitles());
@@ -361,6 +366,38 @@ export const diffMethods = {
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(head.detail))
       .child(DiffStat(head))
       .child(this.FullFileButton());
+  },
+
+  renderConflictActions() {
+    const t = theme();
+    const action = (id, label, choice, icon) =>
+      TextButton({
+        id,
+        icon,
+        label,
+        onClick: (cx) => this.resolveConflict(this.path, choice, cx),
+      });
+    return h_flex()
+      .id("conflict-actions")
+      .flex_none()
+      .px(10)
+      .py(6)
+      .gap(6)
+      .items_center()
+      .border_b(1)
+      .border_color(t.border)
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_size(TEXT.caption)
+          .text_color(t.ansi1)
+          .child("Resolve conflict"),
+      )
+      .child(action("conflict-yours", "Use yours", "ours"))
+      .child(action("conflict-theirs", "Use incoming", "theirs"))
+      .child(action("conflict-resolved", "Mark resolved", "resolved", "check"));
   },
 
   renderColumnTitles() {

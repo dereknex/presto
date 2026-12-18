@@ -55,6 +55,7 @@ export function changedFiles(status, numstats) {
         path,
         fresh,
         conflict,
+        conflictXY: conflict ? xy : null,
         conflictKind: conflict ? CONFLICT_KINDS[xy] : null,
         // `unstaged` stays true for a conflict; the sidebar lists conflicts apart.
         staged: !fresh && !conflict && xy[0] !== " " && xy[0] !== "?",
@@ -70,6 +71,59 @@ export function changedFiles(status, numstats) {
       };
     })
     .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+const LITERAL = "--literal-pathspecs";
+const chunked = (list, size) => {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+};
+// Which side still has a blob in an unmerged status, by Git's X (ours) and Y (theirs) columns.
+const OURS_PRESENT = new Set(["UU", "AA", "UD", "AU"]);
+const THEIRS_PRESENT = new Set(["UU", "AA", "DU", "UA"]);
+const UNMERGED = new Set([...OURS_PRESENT, ...THEIRS_PRESENT, "DD"]);
+
+/**
+ * The Git commands that discard working-tree changes: restore tracked files
+ * from the index and delete untracked files. Conflicts and staged-only files
+ * are left alone. `path` null acts on every unstaged file; paths are chunked
+ * to stay under the system argument limit.
+ */
+export function discardCommands(files, path, chunk = 200) {
+  const restore = (paths) => [LITERAL, "restore", "--worktree", "--", ...paths];
+  const clean = (paths) => [LITERAL, "clean", "-f", "-d", "--", ...paths];
+  if (path != null) {
+    const file = files.find((f) => f.path === path);
+    if (!file || file.conflict || !file.unstaged) return [];
+    return [file.fresh ? clean([path]) : restore([path])];
+  }
+  const targets = files.filter((f) => f.unstaged && !f.conflict);
+  const tracked = targets.filter((f) => !f.fresh).map((f) => f.path);
+  const fresh = targets.filter((f) => f.fresh).map((f) => f.path);
+  return [
+    ...chunked(tracked, chunk).map(restore),
+    ...chunked(fresh, chunk).map(clean),
+  ];
+}
+
+/**
+ * The Git commands for resolving one conflict: take our side, take the incoming
+ * side (both deleting the file when that side deleted it), or stage whatever is
+ * in the working tree as resolved.
+ */
+export function conflictCommands(file, choice) {
+  if (!["ours", "theirs", "resolved"].includes(choice))
+    throw Error(`Unknown conflict choice: ${choice}`);
+  if (!file?.conflict) return [];
+  if (choice === "resolved") return [[LITERAL, "add", "-A", "--", file.path]];
+  if (!UNMERGED.has(file.conflictXY)) throw Error(`Unknown conflict status: ${file.conflictXY}`);
+  const present = (choice === "ours" ? OURS_PRESENT : THEIRS_PRESENT).has(file.conflictXY);
+  if (!present) return [[LITERAL, "rm", "-f", "--", file.path]];
+  return [
+    [LITERAL, "checkout", `--${choice}`, "--", file.path],
+    [LITERAL, "add", "-A", "--", file.path],
+  ];
 }
 
 /** Build directory-first display rows, omitting descendants of closed folders. */

@@ -9,10 +9,12 @@
 ## 做什么
 
 - **Changes**：Conflicts / Staged / Unstaged / Committed（未推送）四组文件，可折叠；`+` / `−` 暂存或取消暂存单个文件，`Stage all` / `Unstage all` 处理整库。
+  Unstaged 的每个文件（及 `Discard all`）可以先丢弃改动：已跟踪文件从 index 恢复，未跟踪文件被删除；点一下先出确认条，再点确认才执行，冲突不会被丢弃。
+- **冲突解决**：Conflicts 行上的 ✓ 把当前文件标为已解决；冲突的 diff 页顶部有 `Use yours` / `Use incoming` / `Mark resolved`，选择删除的那一侧会把文件删掉并暂存。
 - **Commits**：历史按当前分支与其远端分支分组，打开某个提交看说明和改动文件。
 - **diff 页**：每个 space 复用一个居中的 tab，按文件命名；Inline 或 Side by side；悬停标题行的 **Full file** 显示整个文件并标出改动。语法高亮由 `syntax.js` 提供。
 - **提交框**：Commit / Amend 两种模式，`Enter` 只换行，只有按钮会提交；失败时保留写好的信息。不推送。
-- **分支菜单**（本 fork 新增）：提交框上方的分支按钮打开 Pull、Push 和本地分支列表；分支按提交时间排序，一页 6 个，两头各有 `更早…` / `更多…` 行翻页。
+- **分支菜单**（本 fork 新增）：提交框上方的分支按钮打开 Sync、Pull、Push 和本地分支列表；Sync 先 Pull 再 Push（Pull 失败或冲突就停下），后面显示待 pull / 待 push 的提交数；分支按提交时间排序，一页 6 个，两头各有 `更早…` / `更多…` 行翻页。
 - **写提交信息**（本 fork 新增）：提交框右侧的按钮让本机的编程 agent 程序按已暂存改动和本仓库既有提交风格写一条信息；写的过程中你敲下的内容不会被覆盖。
 
 ## 相对上游的改动
@@ -21,12 +23,14 @@
 | --- | --- |
 | `git/write.js` | 新增：提交信息 writer（`claude -p` / `pi -p` / `codex exec`），带 prompt、去掉代码围栏、按 72 列折行 |
 | `git/reads.js` | 新增 `readBranches`：本地分支名，最近提交的在前 |
-| `git/repository.js` | 调 `generate()` 写信息；分支加载与切换；`mod` 名改 `presto-changes` |
+| `git/model.js` | 冲突保留原始 `conflictXY`；新增 `discardCommands` / `conflictCommands`（纯函数，带测试） |
+| `git/repository.js` | 调 `generate()` 写信息；分支加载与切换；Sync、Discard、冲突解决；`mod` 名改 `presto-changes` |
 | `views/branches.js` | 新增：分支菜单的分页计算（`branchPage`），菜单有限高而不是滚动 |
-| `views/sidebar.js` | 新增分支菜单、写信息按钮与 writer 菜单；面板自带 `maxHeight` |
+| `views/sidebar.js` | 新增分支菜单（含 Sync）、丢弃确认条与按钮、写信息按钮与 writer 菜单；面板自带 `maxHeight` |
+| `views/diff.js` | 新增冲突操作条；冲突解决后自动跟到 staged diff |
 | `views/ui.js` | 菜单支持 `maxHeight`，过长时可滚动 |
 | `main.js` / `mod.schema.json` | `write.writers` / `write.writer` 设置 |
-| `icons/` | 新增 `branch`、`pull`、`push`、`claude`、`codex`、`pi` |
+| `icons/` | 新增 `branch`、`pull`、`push`、`sync`、`discard`、`claude`、`codex`、`pi` |
 | 全部 | 资源路径、`mod` 名改 `presto-changes`；`shared("better-changes.*")` 的 key **保持旧名**（换名会让 `better-files` 和 `presto-pr` 的补丁对不上） |
 
 ## 设置
